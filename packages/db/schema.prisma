@@ -1,0 +1,315 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id           String @id @default(uuid()) @db.Uuid
+  ownerSlot    Int @unique @default(1)
+  email        String @unique
+  displayName  String
+  passwordHash String
+  createdAt    DateTime @default(now()) @db.Timestamptz(3)
+  preferences  UserPreferences?
+  calendar CalendarEvent[]
+  goals Goal[]
+  tasks Task[]
+  versions PlanVersion[]
+  profile GrowthProfile?
+  consultations Consultation[]
+  sessions     Session[]
+  personalRecords PersonalRecord[]
+  disciplineEvents DisciplineEvent[]
+  auditEvents  AuditEvent[]
+}
+
+model UserPreferences {
+  userId       String @id @db.Uuid
+  user         User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  timezone     String
+  weekStart    Int @default(1)
+  theme        String @default("system")
+  availableFrom String @default("09:00")
+  availableTo   String @default("17:00")
+  sleepFrom    String @default("23:00")
+  sleepTo      String @default("07:00")
+  breakMinutes Int @default(15)
+  defaultGoalType String @default("Weekly")
+  defaultGoalPriority String @default("Normal")
+  disciplineSettings Json?
+  disciplineRevision Int @default(0)
+  onboarded    Boolean @default(false)
+  updatedAt    DateTime @updatedAt @db.Timestamptz(3)
+}
+
+model Session {
+  tokenHash String @id
+  userId    String @db.Uuid
+  user      User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  expiresAt DateTime @db.Timestamptz(3)
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model AuditEvent {
+  id        String @id @default(uuid()) @db.Uuid
+  userId    String @db.Uuid
+  user      User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  action    String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@index([userId, createdAt])
+}
+
+model Goal {
+  id String @id @default(uuid()) @db.Uuid
+  userId String @db.Uuid
+  user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+  level String
+  title String
+  parentId String? @db.Uuid
+  parent Goal? @relation("Hierarchy",fields:[parentId],references:[id],onDelete:Restrict)
+  children Goal[] @relation("Hierarchy")
+  deadline String?
+  description String @default("")
+  priority String @default("Normal")
+  expectedOutcome String @default("")
+  successCriteria String @default("")
+  estimatedMinutes Int?
+  purpose String @default("")
+  conditions String @default("")
+  direction String @default("")
+  targetYear Int?
+  milestones String @default("")
+  progressNotes String @default("")
+  progress Int @default(0)
+  state String @default("Active")
+  revision Int @default(1)
+  completedAt DateTime? @db.Timestamptz(3)
+  calendar CalendarEvent[]
+  personalRecords PersonalRecord[]
+  events GoalEvent[]
+  completed Boolean @default(false)
+  tasks Task[]
+  createdAt DateTime @default(now())
+  @@index([userId,parentId])
+}
+
+model Task {
+  id String @id @default(uuid()) @db.Uuid
+  userId String @db.Uuid
+  user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+  goalId String @db.Uuid
+  goal Goal @relation(fields:[goalId],references:[id],onDelete:Restrict)
+  title String
+  description String @default("")
+  category String
+  priority String
+  minutes Int
+  deadline String?
+  fixedDate String?
+  fixedTime String?
+  verification Boolean @default(false)
+  progress Int @default(0)
+  status String @default("Not started")
+  prerequisites TaskDependency[] @relation("Successor")
+  dependents TaskDependency[] @relation("Prerequisite")
+  sourceEventId String? @db.Uuid
+  sourceEvent CalendarEvent? @relation(fields:[sourceEventId],references:[id],onDelete:SetNull)
+  preparationKey String?
+  @@unique([sourceEventId,preparationKey])
+  personalRecords PersonalRecord[]
+  statusHistory TaskStatusEvent[]
+  reviews MissedReview[]
+  createdAt DateTime @default(now())
+  @@index([userId,deadline])
+}
+
+model TaskDependency {
+  taskId String @db.Uuid
+  prerequisiteId String @db.Uuid
+  task Task @relation("Successor",fields:[taskId],references:[id],onDelete:Cascade)
+  prerequisite Task @relation("Prerequisite",fields:[prerequisiteId],references:[id],onDelete:Cascade)
+  @@id([taskId,prerequisiteId])
+}
+
+model MissedReview {
+  id String @id @default(uuid()) @db.Uuid
+  taskId String @db.Uuid
+  task Task @relation(fields:[taskId],references:[id],onDelete:Cascade)
+  reason String
+  explanation String
+  adjustment String
+  previousMinutes Int
+  revisedMinutes Int
+  createdAt DateTime @default(now())
+}
+
+model PlanVersion {
+  id String @id @default(uuid()) @db.Uuid
+  userId String @db.Uuid
+  user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+  kind String
+  startOn String
+  period String
+  revision Int
+  state String @default("Draft")
+  baseId String? @db.Uuid
+  parentIds String[] @db.Uuid
+  restoredFrom String? @db.Uuid
+  selection String[] @db.Uuid
+  snapshot Json
+  rationale String
+  createdAt DateTime @default(now())
+  decidedAt DateTime?
+  @@unique([userId,kind,period,revision])
+  @@index([userId,kind,period,state])
+}
+
+model GrowthProfile {
+  userId String @id @db.Uuid
+  user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+  skills String
+  experience String
+  target String
+  aiEnabled Boolean
+  chatSharing Boolean @default(false)
+  monthlyBudgetCents Int @default(100) @ignore
+  monthlyCalls Int @default(0) @ignore
+  aiModel String @default("qwen3:1.7b")
+  contextWindow Int @default(4096)
+  temperature Float @default(0.3)
+  retentionDays Int
+}
+
+model Consultation {
+  id String @id @default(uuid()) @db.Uuid
+  userId String @db.Uuid
+  user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+  purpose String @default("Roadmap")
+  personalRecords PersonalRecord[]
+  reservedMicros Int @default(0) @ignore
+  question String
+  advice String @default("")
+  proposal Json?
+  state String @default("Requested")
+  createdAt DateTime @default(now())
+  @@index([userId,createdAt])
+}
+
+model GoalEvent {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  goalId String @db.Uuid
+  goal Goal @relation(fields:[goalId],references:[id],onDelete:Cascade)
+  action String
+  snapshot Json
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@index([goalId,createdAt])
+}
+
+model CalendarEvent {
+  id String @id @default(uuid()) @db.Uuid
+  userId String @db.Uuid
+  user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+  goalId String? @db.Uuid
+  goal Goal? @relation(fields:[goalId],references:[id],onDelete:SetNull)
+  seriesId String? @db.Uuid
+  recurrence String @default("Once")
+  repeatUntil String?
+  title String
+  category String
+  importance String
+  fixed Boolean
+  allDay Boolean
+  timezone String
+  startsAt DateTime @db.Timestamptz(3)
+  endsAt DateTime @db.Timestamptz(3)
+  reservedFrom DateTime @db.Timestamptz(3)
+  reservedUntil DateTime @db.Timestamptz(3)
+  location String
+  notes String
+  preparation String
+  prepMinutes Int
+  travelBefore Int
+  travelAfter Int
+  reminderMinutes Int?
+  remindAt DateTime? @db.Timestamptz(3)
+  dismissedAt DateTime? @db.Timestamptz(3)
+  cancelledAt DateTime? @db.Timestamptz(3)
+  revision Int @default(1)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  personalRecords PersonalRecord[]
+  packing PackingItem[]
+  tasks Task[]
+  @@index([userId,reservedFrom,reservedUntil])
+  @@index([userId,remindAt,dismissedAt])
+  @@index([userId,seriesId])
+}
+model PackingItem {
+  id String @id @default(uuid()) @db.Uuid
+  eventId String @db.Uuid
+  event CalendarEvent @relation(fields:[eventId],references:[id],onDelete:Cascade)
+  label String
+  packed Boolean @default(false)
+  @@unique([eventId,label])
+}
+
+model PersonalRecord {
+  id String @id @default(uuid()) @db.Uuid
+  userId String @db.Uuid
+  user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+  kind String
+  title String
+  details String
+  recordedOn String
+  minutes Int?
+  answer String?
+  score Int?
+  evaluation Json?
+  verifiedAt DateTime? @db.Timestamptz(3)
+  policy Json?
+  goalId String? @db.Uuid
+  goal Goal? @relation(fields:[goalId],references:[id],onDelete:SetNull)
+  taskId String? @db.Uuid
+  task Task? @relation(fields:[taskId],references:[id],onDelete:SetNull)
+  eventId String? @db.Uuid
+  event CalendarEvent? @relation(fields:[eventId],references:[id],onDelete:SetNull)
+  turnId String? @db.Uuid
+  turn Consultation? @relation(fields:[turnId],references:[id],onDelete:Cascade)
+  revision Int @default(1)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  @@index([userId,kind,recordedOn])
+  @@index([userId,turnId])
+}
+
+model TaskStatusEvent {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  taskId String @db.Uuid
+  task Task @relation(fields:[taskId],references:[id],onDelete:Cascade)
+  status String
+  progress Int
+  baseline Boolean @default(false)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@index([taskId,createdAt])
+}
+
+model DisciplineEvent {
+  id String @id @default(uuid()) @db.Uuid
+  userId String @db.Uuid
+  user User @relation(fields:[userId], references:[id], onDelete:Cascade)
+  // Keep the original identity and label after a restriction is deleted.
+  ruleId String? @db.Uuid
+  title String
+  action String
+  detail String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  expiresAt DateTime? @db.Timestamptz(3)
+  endedAt DateTime? @db.Timestamptz(3)
+  @@index([userId, createdAt, id])
+  @@index([userId, ruleId, expiresAt])
+}

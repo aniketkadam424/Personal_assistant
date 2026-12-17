@@ -1,0 +1,9 @@
+BEGIN;
+CREATE EXTENSION IF NOT EXISTS vector;
+CREATE TABLE IF NOT EXISTS "PersonalRecordVector" (
+  "recordId" UUID PRIMARY KEY REFERENCES "PersonalRecord"(id) ON DELETE CASCADE,
+  revision INTEGER NOT NULL,
+  model TEXT NOT NULL,
+  embedding vector NOT NULL
+);
+COMMIT;

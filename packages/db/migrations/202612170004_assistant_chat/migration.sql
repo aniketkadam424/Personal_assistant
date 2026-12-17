@@ -1,0 +1,1 @@
+ALTER TABLE "GrowthProfile" ADD COLUMN "chatSharing" BOOLEAN NOT NULL DEFAULT false;
